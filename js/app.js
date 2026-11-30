@@ -5528,6 +5528,9 @@
     const btn = $('#btn-rollover');
     btn.disabled = true;
     try {
+      /* 手动补迁移先取云端最新，再合并本机待上传操作。
+       * 反过来先 flush 会把旧设备队列里的迁移操作抢先写回云端，等同于主动回退。 */
+      await store.refresh(false);
       await store.flush();
       await store.refresh(false);
       const pendingBefore = dayPapers()

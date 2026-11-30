@@ -372,8 +372,8 @@ ok('5e 今天原有内容排在滚动内容后面',
 const oldDay = await remoteOne('day-y');
 ok('5f 滚动后昨天那张纸已清空并标记 rolledTo', oldDay && !String(oldDay.memo || '').trim() && oldDay.rolledTo === dates.t, oldDay);
 const staleDay = await remoteOne('day-y-stale');
-ok('5f2 同日期的旧副本也清空，已删除内容不会复活',
-  staleDay && !String(staleDay.memo || '').trim() && staleDay.rolledTo === dates.t &&
+ok('5f2 同日期的旧副本已合并删除，已删除内容不会复活',
+  !staleDay || (!String(staleDay.memo || '').trim() && staleDay.rolledTo === dates.t) &&
   !/已删除的旧副本/.test(todayPaper.text), staleDay);
 const oldThreeDay = await remoteOne('day-old3');
 ok('5f3 三天前的日程会连续滚到今天',

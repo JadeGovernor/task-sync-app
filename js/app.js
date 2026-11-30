@@ -1412,9 +1412,52 @@
       }));
     });
   }
+  function consolidateDayPaperCopies(date) {
+    const copies = dayPapers().filter((p) => p.date === date);
+    if (copies.length < 2) return;
+    const score = (p) => dayPlainFromHtml(
+      dayPaperNormalizeHtml(dayPaperRawHtmlForItem(p))
+    ).trim().length;
+    copies.sort((a, b) => score(b) - score(a) ||
+      (String(b.updatedAt || '') < String(a.updatedAt || '') ? -1 : 1));
+    const base = copies[0];
+    const baseHtml = dayPaperNormalizeHtml(dayPaperRawHtmlForItem(base));
+    const bodies = daySectionBodiesFromHtml(baseHtml);
+    let changed = false;
+    copies.slice(1).filter(dayPaperHasText).forEach((copy) => {
+      const sourceBodies = daySectionBodiesFromHtml(
+        dayPaperNormalizeHtml(dayPaperRawHtmlForItem(copy))
+      );
+      DAY_SECTIONS.forEach((section) => {
+        const sourceBody = stripRolloverLabelsHtml(sourceBodies[section.key] || '');
+        if (!daySectionHasContent(sourceBody)) return;
+        const targetText = normalizeMemoPlain(dayPlainFromHtml(bodies[section.key] || '')).trim();
+        const sourceText = normalizeMemoPlain(dayPlainFromHtml(sourceBody)).trim();
+        if (!sourceText || targetText.indexOf(sourceText) >= 0) return;
+        const extra = unrepresentedRolloverHtml(sourceBody, targetText);
+        if (!extra) return;
+        bodies[section.key] = bodies[section.key]
+          ? bodies[section.key] + '<div><br></div><div><br></div>' + extra
+          : extra;
+        changed = true;
+      });
+    });
+    if (changed) {
+      const html = dayPaperHtmlFromBodies(bodies);
+      const text = dayPlainFromHtml(html);
+      store.saveTask(Object.assign({}, base, {
+        memo: text,
+        memoHtml: html || memoTextToHtml(text),
+        updatedAt: new Date().toISOString()
+      }));
+    }
+    copies.slice(1).forEach((copy) => store.deleteTask(copy.id));
+  }
   function rollDayPapers() {
     if (dayRolloverRunning) return;
     repairDuplicateRolloverPapers();
+    Array.from(new Set(dayPapers().map((p) => p.date)))
+      .forEach(consolidateDayPaperCopies);
     const end = today();
     const dates = Array.from(new Set(dayPapers()
       .map((p) => p.date)

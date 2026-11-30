@@ -1134,10 +1134,57 @@
     });
     return dayPaperHtmlFromBodies(bodies);
   }
+  function dayBodyPlain(bodyHtml) {
+    return normalizeMemoPlain(dayPlainFromHtml(bodyHtml || '')).trim();
+  }
+  function dayBodyLineSet(bodyHtml) {
+    const lines = new Set();
+    dayBodyPlain(bodyHtml).split('\n').forEach((line) => {
+      const key = line.replace(/\s+/g, ' ').trim();
+      if (key) lines.add(key);
+    });
+    return lines;
+  }
+  function dayLinesCover(outer, inner) {
+    if (!inner.size) return true;
+    for (const line of inner) if (!outer.has(line)) return false;
+    return true;
+  }
+  /* 两个设备可能同时跨天，各自从不同时刻的快照生成「今天」。
+   * 这里按板块做三方合并：子集永远不能覆盖超集；两边都有新增时取并集。
+   * 迁移清空源日纸前，还必须确认目标日纸已经包含源日纸的全部行，
+   * 否则保留源内容，交给下一次补迁移。 */
+  function mergeDaySectionBody(baseBody, remoteBody, incomingBody, targetBody, protectClear) {
+    const baseText = dayBodyPlain(baseBody);
+    const remoteText = dayBodyPlain(remoteBody);
+    const incomingText = dayBodyPlain(incomingBody);
+    if (incomingText === baseText) return remoteBody;
+    if (!incomingText) {
+      if (!remoteText) return '';
+      if (protectClear) {
+        const targetLines = dayBodyLineSet(targetBody);
+        const remoteLines = dayBodyLineSet(remoteBody);
+        if (!dayLinesCover(targetLines, remoteLines)) return remoteBody;
+      }
+      return incomingBody;
+    }
+    if (remoteText === baseText) return incomingBody;
+    if (!remoteText) return incomingBody;
+    const remoteLines = dayBodyLineSet(remoteBody);
+    const incomingLines = dayBodyLineSet(incomingBody);
+    const incomingCovered = dayLinesCover(remoteLines, incomingLines);
+    const remoteCovered = dayLinesCover(incomingLines, remoteLines);
+    if (incomingCovered && !remoteCovered) return remoteBody;
+    if (remoteCovered && !incomingCovered) return incomingBody;
+    if (incomingCovered && remoteCovered) return remoteText.length >= incomingText.length ? remoteBody : incomingBody;
+    const incomingOnly = unrepresentedRolloverHtml(incomingBody, remoteText);
+    if (!incomingOnly) return remoteBody;
+    return remoteBody + '<div><br></div><div><br></div>' + incomingOnly;
+  }
   /* 日程按「工作 / 事业 / 生活」三方合并：
    * base = 本机编辑前那一版，incoming = 本机刚保存的版本，remote = 云端当前版本。
-   * 本机没改的板块保留云端；本机改过的板块才用 incoming。
-   * 这样另一台旧设备即使把空白编辑器整张写回，也不会清掉刚写好的板块。 */
+   * 本机没改的板块保留云端；本机改过的板块再做内容级合并，避免午夜两台设备
+   * 同时迁移时，后到的旧快照把先到的完整快照覆盖掉。 */
   function mergeDayPaperTask(remoteValue, op) {
     const incoming = op && op.task;
     if (!incoming) return null;
@@ -1165,14 +1212,22 @@
     const remoteBodies = daySectionBodiesFromHtml(dayPaperNormalizeHtml(dayPaperRawHtmlForItem(remote)));
     const baseBodies = daySectionBodiesFromHtml(dayPaperNormalizeHtml(dayPaperRawHtmlForItem(base)));
     const incomingBodies = daySectionBodiesFromHtml(dayPaperNormalizeHtml(dayPaperRawHtmlForItem(incoming)));
-    const plain = (html) => normalizeMemoPlain(dayPlainFromHtml(html));
+    const targetDate = incoming.rolledTo || '';
+    const targetRemote = targetDate
+      ? (remoteValue || []).find((x) => x && x.kind === 'daypaper' && x.date === targetDate)
+      : null;
+    const targetBodies = targetRemote
+      ? daySectionBodiesFromHtml(dayPaperNormalizeHtml(dayPaperRawHtmlForItem(targetRemote)))
+      : {};
     const merged = {};
     DAY_SECTIONS.forEach((section) => {
       const key = section.key;
       const remoteBody = remoteBodies[key] || '';
       const baseBody = baseBodies[key] || '';
       const incomingBody = incomingBodies[key] || '';
-      merged[key] = plain(incomingBody) === plain(baseBody) ? remoteBody : incomingBody;
+      merged[key] = mergeDaySectionBody(
+        baseBody, remoteBody, incomingBody, targetBodies[key] || '', !!targetDate
+      );
     });
     const html = dayPaperHtmlFromBodies(merged);
     const text = dayPlainFromHtml(html);

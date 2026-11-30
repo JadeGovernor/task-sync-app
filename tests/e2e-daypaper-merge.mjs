@@ -104,6 +104,48 @@ const result = await ev(`(() => {
 })()`);
 const ok = result.memo.includes('云端已经写好事业内容') && result.html.includes('云端已经写好事业内容');
 
+/* 午夜两台设备同时迁移：后到的 540 字旧快照不能把先到的完整版缩回去。 */
+const dates2 = await ev(`({ a: Core.todayStr(), b: Core.shiftDate(Core.todayStr(), 1) })`);
+const sec = (key, label, text) => '<div data-day-section="' + key + '"><div data-day-section-title="' + key + '"><span>' + label + '</span></div><div data-day-section-body="' + key + '"><div>' + text + '</div></div></div>';
+const sourceFull = {
+  id: 'concurrent-source', kind: 'daypaper', title: '日程 ' + dates2.a, date: dates2.a,
+  memo: '工作\n源内容A\n源内容B\n事业\n\n生活',
+  memoHtml: sec('work', '工作', '源内容A') .replace('</div></div></div>', '</div><div>源内容B</div></div></div>') +
+    sec('career', '事业', '<br>') + sec('life', '生活', '<br>'),
+  notes: [], updatedAt: stamp
+};
+const targetFull = {
+  id: 'concurrent-target', kind: 'daypaper', title: '日程 ' + dates2.b, date: dates2.b,
+  memo: '工作\n今天A\n今天B\n昨天剩下内容：\n源内容A\n源内容B\n事业\n\n生活',
+  memoHtml: sec('work', '工作', '今天A') .replace('</div></div></div>', '</div><div>今天B</div><div><b data-rollover="1">昨天剩下内容：</b></div><div>源内容A</div><div>源内容B</div></div></div>') +
+    sec('career', '事业', '<br>') + sec('life', '生活', '<br>'),
+  notes: [], updatedAt: stamp, rolledFrom: [dates2.a]
+};
+const targetStale = Object.assign({}, targetFull, {
+  memo: '工作\n今天A\n事业\n\n生活',
+  memoHtml: sec('work', '工作', '今天A') + sec('career', '事业', '<br>') + sec('life', '生活', '<br>'),
+  rolledFrom: [dates2.a], updatedAt: '2026-01-01T00:00:00.000Z'
+});
+await ev(`window.__mock.setRemote(${JSON.stringify([sourceFull, targetFull])}); localStorage.setItem('ts_state_v2', JSON.stringify({tasks:${JSON.stringify([sourceFull, targetStale])},checkins:[],settings:{devices:{}}})); localStorage.setItem('ts_outbox_v2', JSON.stringify([{file:'tasks',type:'task_set',task:${JSON.stringify(targetStale)},base:null,_id:'stale-target',at:'${stamp}'}]));`);
+await load(URL_);
+await wait(1800);
+const concurrent = await ev(`(() => { const p = window.__mock.files()['tasks.json'].find((x) => x.id === 'concurrent-target'); return p ? p.memo : ''; })()`);
+const okConcurrent = /今天A/.test(concurrent) && /今天B/.test(concurrent) && /源内容A/.test(concurrent) && /源内容B/.test(concurrent);
+
+/* 目标日纸还没收全源内容时，迁移清空源日纸的操作必须被拒绝。 */
+const targetPartial = Object.assign({}, targetFull, {
+  memo: '工作\n今天A\n事业\n\n生活',
+  memoHtml: sec('work', '工作', '今天A') + sec('career', '事业', '<br>') + sec('life', '生活', '<br>')
+});
+const clearSource = Object.assign({}, sourceFull, {
+  memo: '', memoHtml: '', rolledTo: dates2.b, updatedAt: new Date().toISOString()
+});
+await ev(`window.__mock.setRemote(${JSON.stringify([sourceFull, targetPartial])}); localStorage.setItem('ts_state_v2', JSON.stringify({tasks:${JSON.stringify([sourceFull, targetPartial])},checkins:[],settings:{devices:{}}})); localStorage.setItem('ts_outbox_v2', JSON.stringify([{file:'tasks',type:'task_set',task:${JSON.stringify(clearSource)},base:${JSON.stringify(sourceFull)},_id:'unsafe-clear',at:'${new Date().toISOString()}'}]));`);
+await load(URL_);
+await wait(1800);
+const sourceAfterClear = await ev(`(() => { const p = window.__mock.files()['tasks.json'].find((x) => x.id === 'concurrent-source'); return p ? p.memo : ''; })()`);
+const okClearGuard = /源内容A/.test(sourceAfterClear) && /源内容B/.test(sourceAfterClear);
+
 /* 反向验证：用户在 base 里本来有这一段，主动清空时仍然允许删除。 */
 const now = new Date().toISOString();
 await ev(`window.__mock.setRemote(${JSON.stringify(remote)}); localStorage.setItem('ts_state_v2', JSON.stringify({tasks:[${JSON.stringify(remote[0])}],checkins:[],settings:{devices:{}}})); localStorage.setItem('ts_outbox_v2', JSON.stringify([{file:'tasks',type:'task_set',task:${JSON.stringify(Object.assign({}, stale, { updatedAt: now }))},base:${JSON.stringify(remote[0])},_id:'delete-op',at:'${now}'}]));`);
@@ -111,6 +153,6 @@ await load(URL_);
 await wait(6500);
 const deleted = await ev(`(() => { const p = window.__mock.files()['tasks.json'].find((x) => x.id === 'merge-day'); return p ? p.memo : ''; })()`);
 const okDelete = !deleted.includes('云端已经写好事业内容');
-console.log((ok && okDelete ? 'PASS' : 'FAIL') + ' 日程板块三方合并 ' +
-  JSON.stringify({ result, deleted }));
-process.exit(ok && okDelete ? 0 : 1);
+console.log((ok && okConcurrent && okClearGuard && okDelete ? 'PASS' : 'FAIL') + ' 日程板块三方合并 / 并发迁移防回退 ' +
+  JSON.stringify({ result, concurrent, sourceAfterClear, deleted }));
+process.exit(ok && okConcurrent && okClearGuard && okDelete ? 0 : 1);

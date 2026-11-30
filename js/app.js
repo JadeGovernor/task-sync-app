@@ -987,6 +987,13 @@
   const dayPaperEditorId = (date) => 'daypaper-' + date;
   const dayPaperSectionEditorId = (date, key) => dayPaperEditorId(date) + '-' + key;
   const dayPaperToolbarId = (date) => 'daypaper-toolbar-' + date;
+  const dayPaperItemId = (date) => 'daypaper_' + date;
+  const newDayPaperItem = (date) => Core.newItem({
+    id: dayPaperItemId(date),
+    kind: DAY_PAPER_KIND,
+    date,
+    title: '日程 ' + date
+  });
   const DAY_PAPER_ACTIVE = Object.create(null);
   function dayPlainFromHtml(html) {
     const box = document.createElement('div');
@@ -1276,7 +1283,7 @@
       st.html = null;
       return;
     }
-    const base = item || Core.newItem({ kind: DAY_PAPER_KIND, date, title: '日程 ' + date });
+    const base = item || newDayPaperItem(date);
     st.draft = null;
     st.html = null;
     st.flushing = true;
@@ -1550,7 +1557,7 @@
     dayRolloverRunning = true;
     try {
       /* 先写今天，再清昨天。即使清源失败，rolledFrom / 迁移标题也能阻止下一次重复追加。 */
-      const base = target || Core.newItem({ kind: DAY_PAPER_KIND, date: d, title: '日程 ' + d });
+      const base = target || newDayPaperItem(d);
       store.saveTask(Object.assign({}, base, {
         kind: DAY_PAPER_KIND,
         date: d,

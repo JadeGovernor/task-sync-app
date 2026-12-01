@@ -99,24 +99,30 @@ await ev(`(() => {
   ed.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 })()`);
-/* 模拟页面跨过 00:00:03 后才回到前台。 */
+/* 模拟页面跨过 00:00:03，但没有点击、没有切 tab；只靠前台自动日期检查。 */
 await ev(`(() => {
   const RealDate = Date;
   window.Date = class extends RealDate {
     constructor(...args) { args.length ? super(...args) : super(RealDate.now() + 86400000); }
     static now() { return RealDate.now() + 86400000; }
   };
-  window.dispatchEvent(new Event('focus'));
   return true;
 })()`);
-await wait(4500);
+await wait(5000);
 const result = await ev(`(() => {
   const all = window.__mock.files()['tasks.json'] || [];
   const old = all.find((x) => x.id === 'lock-old');
   const nextDate = Core.shiftDate('${oldDate}', 1);
   const next = all.find((x) => x.kind === 'daypaper' && x.date === nextDate);
-  return { old: old ? old.memo : null, oldRolledTo: old ? old.rolledTo : null, next: next ? next.memo : null };
+  return {
+    old: old ? old.memo : null,
+    oldRolledTo: old ? old.rolledTo : null,
+    next: next ? next.memo : null,
+    oldEditor: !!document.getElementById('daypaper-${oldDate}-work'),
+    nextEditor: !!document.getElementById('daypaper-' + nextDate + '-work')
+  };
 })()`);
-const ok = result.old != null && !result.old.includes('旧页面残留内容') && !!result.oldRolledTo;
+const ok = result.old != null && !result.old.includes('旧页面残留内容') && !!result.oldRolledTo &&
+  !result.oldEditor && result.nextEditor;
 console.log((ok ? 'PASS' : 'FAIL') + ' 跨天后旧编辑器不能写回 ' + JSON.stringify(result));
 process.exit(ok ? 0 : 1);

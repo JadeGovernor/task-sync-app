@@ -5597,6 +5597,10 @@
     }
   };
   store.onChange = () => {
+    if (today() !== monthDayStamp) {
+      refreshMonthIfDayChanged();
+      return;
+    }
     render();
   };
   /* 切走 / 息屏 / 关页面之前，把备忘录里没落盘的字存下来 */
@@ -5621,7 +5625,7 @@
       queueMonthRollover();
     });
   }
-  const refreshMonthIfDayChanged = () => {
+  function refreshMonthIfDayChanged() {
     if (today() === monthDayStamp) return;
     monthDayStamp = today();
     flushMemo();
@@ -5631,13 +5635,15 @@
     if (!['month', 'agenda', 'today', 'calendar', 'disc', 'loop'].includes(current)) return;
     monthState.rangeEdit = null;
     render();
-  };
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refreshMonthIfDayChanged();
   });
   window.addEventListener('focus', refreshMonthIfDayChanged);
   window.addEventListener('pageshow', refreshMonthIfDayChanged);
-  setInterval(refreshMonthIfDayChanged, 60000);
+  /* 浏览器在后台/睡眠时会压制定时器。前台每秒只做一次字符串比较，
+   * 日期一变就主动渲染新一天，不依赖用户点击别的 tab。 */
+  setInterval(refreshMonthIfDayChanged, 1000);
   let midnightTimer = null;
   function scheduleMidnightRollover() {
     if (midnightTimer) clearTimeout(midnightTimer);

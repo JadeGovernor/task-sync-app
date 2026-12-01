@@ -1,4 +1,4 @@
-/* 跳过多个日期后，最早一页仍要逐日补滚到今天；顶部按钮必须存在。 */
+/* 跳过多个日期后，最早一页仍要逐日补滚到今天；手动补迁移按钮必须不存在。 */
 const CDP = 'http://127.0.0.1:9334';
 const ORIGIN = 'http://127.0.0.1:8123';
 const URL_ = ORIGIN + '/index.html?catchup=' + Date.now();
@@ -80,8 +80,8 @@ const result = await ev(`(() => {
   const a=window.__mock.files()['tasks.json']; const t=a.find(x=>x.id==='catch-today'); const p3=a.find(x=>x.id==='catch-old'); const p2=a.find(x=>x.id==='catch-p2');
   return {today:t?t.memo:'', p3:p3?p3.memo:'', p2:p2?p2.memo:'', button:!!document.getElementById('btn-rollover'), labels:t?(t.memo.match(/昨天剩下内容：/g)||[]).length:0};
 })()`);
-const ok = result.button && result.labels === 3 && /三天前工作/.test(result.today) &&
+const ok = !result.button && result.labels === 3 && /三天前工作/.test(result.today) &&
   /三天前事业/.test(result.today) && /三天前生活/.test(result.today) &&
   !String(result.p3).trim() && !String(result.p2).trim();
-console.log((ok ? 'PASS' : 'FAIL') + ' 多日连续补迁移 ' + JSON.stringify(result));
+console.log((ok ? 'PASS' : 'FAIL') + ' 多日连续自动迁移 ' + JSON.stringify(result));
 process.exit(ok ? 0 : 1);

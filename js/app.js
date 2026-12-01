@@ -1182,7 +1182,7 @@
   /* 两个设备可能同时跨天，各自从不同时刻的快照生成「今天」。
    * 这里按板块做三方合并：子集永远不能覆盖超集；两边都有新增时取并集。
    * 迁移清空源日纸前，还必须确认目标日纸已经包含源日纸的全部行，
-   * 否则保留源内容，交给下一次补迁移。 */
+   * 否则保留源内容，交给下一次自动迁移。 */
   function mergeDaySectionBody(baseBody, remoteBody, incomingBody, targetBody, protectClear) {
     const baseText = dayBodyPlain(baseBody);
     const remoteText = dayBodyPlain(remoteBody);
@@ -5570,42 +5570,6 @@
     await store.flush();
     await store.refresh(false).catch(() => {});
     toast('已同步');
-  });
-  $('#btn-rollover').addEventListener('click', async () => {
-    if (!store.token) { toast('请先连接同步'); return; }
-    const btn = $('#btn-rollover');
-    btn.disabled = true;
-    try {
-      /* 手动补迁移先取云端最新，再合并本机待上传操作。
-       * 反过来先 flush 会把旧设备队列里的迁移操作抢先写回云端，等同于主动回退。 */
-      await store.refresh(false);
-      await store.flush();
-      await store.refresh(false);
-      const pendingBefore = dayPapers()
-        .filter((p) => p.date < today() && dayPaperHasText(p))
-        .map((p) => p.date);
-      flushMemo();
-      flushMonth();
-      flushAllRichDocs();
-      queueDayRollover();
-      queueMonthRollover();
-      setTimeout(() => {
-        const pendingAfter = dayPapers()
-          .filter((p) => p.date < today() && dayPaperHasText(p))
-          .map((p) => p.date);
-        if (!pendingBefore.length && !pendingAfter.length) {
-          toast('已是最新，没有待补迁移');
-        } else if (!pendingAfter.length) {
-          toast('补迁移完成');
-        } else {
-          toast('还有 ' + new Set(pendingAfter).size + ' 天内容待迁移，请检查同步');
-        }
-      }, 650);
-    } catch (err) {
-      toast('补迁移失败：' + (err && err.message || '同步失败'));
-    } finally {
-      btn.disabled = false;
-    }
   });
   $('#task-form').addEventListener('change', (e) => {
     if (e.target && e.target.id === 'f-kind') applyKindFields(e.target.value);

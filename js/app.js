@@ -1360,10 +1360,20 @@
     if (isNaN(d.getTime())) return '自动保存';
     return '已保存 · ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
   }
-  function flushDayPaper(date) {
+  function flushDayPaper(date, opts) {
     const key = dayPaperKey(date);
     const st = richDocState(key);
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    const item = dayPaperFor(date);
+    /* 过了 00:00:03 之后，旧日期只有午夜那一次「封存前保存」可以写。
+     * 之后即使旧 DOM、旧标签页、回到前台事件再次触发，也只清掉本地草稿，
+     * 绝不能把昨天已经迁移走的内容重新写回云端。 */
+    if (date < today() && ((item && item.rolledTo) || !(opts && opts.allowExpired))) {
+      st.dirty = false;
+      st.draft = null;
+      st.html = null;
+      return;
+    }
     const hasSectionEditors = DAY_SECTIONS.some((section) => {
       const ed = dayPaperSectionEditor(date, section.key);
       return !!(ed && ed.isConnected);
@@ -1378,7 +1388,6 @@
     const html = dayPaperNormalizeHtml(rawHtml);
     const text = dayPlainFromHtml(html);
     st.dirty = false;
-    const item = dayPaperFor(date);
     const prevText = item && typeof item.memo === 'string' ? item.memo : '';
     const prevHtml = item && typeof item.memoHtml === 'string' ? item.memoHtml : '';
     if (text === prevText && html === prevHtml) {
@@ -1891,9 +1900,9 @@
       st.flushing = false;
     }
   }
-  function flushAllRichDocs() {
+  function flushAllRichDocs(opts) {
     Object.keys(RICH_DOCS).forEach((key) => {
-      if (key.indexOf('day:') === 0) flushDayPaper(key.slice(4));
+      if (key.indexOf('day:') === 0) flushDayPaper(key.slice(4), opts);
       else flushRichDoc(key);
     });
   }
@@ -5638,7 +5647,13 @@
     midnightTimer = setTimeout(() => {
       flushMemo();
       flushMonth();
-      flushAllRichDocs();
+      /* 这是旧日期最后一次允许保存的时间点：先封存最后一版，再切到新一天。 */
+      flushAllRichDocs({ allowExpired: true });
+      monthDayStamp = today();
+      if (['month', 'agenda', 'today', 'calendar', 'disc', 'loop'].includes(current)) {
+        monthState.rangeEdit = null;
+        render();
+      }
       queueRolloverAfterFreshSync(false);
       scheduleMidnightRollover();
     }, Math.max(1000, next.getTime() - now.getTime()));

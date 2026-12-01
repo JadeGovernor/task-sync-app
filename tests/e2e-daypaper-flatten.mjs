@@ -103,7 +103,7 @@ const flat = {
 const now = new Date().toISOString();
 await ev(`window.__mock.setRemote(${JSON.stringify(remote)}); localStorage.setItem('ts_state_v2', JSON.stringify({tasks:[${JSON.stringify(flat)}],checkins:[],settings:{devices:{}}})); localStorage.setItem('ts_outbox_v2', JSON.stringify([{file:'tasks',type:'task_set',task:${JSON.stringify(Object.assign({}, flat, { updatedAt: now }))},base:${JSON.stringify(flat)},_id:'flat-op',at:${JSON.stringify(now)}}]));`);
 await load(URL_);
-await wait(6500);
+await wait(11500);
 
 const result = await ev(`(() => {
   const p = window.__mock.files()['tasks.json'].find((x) => x.id === 'flatten-day');
@@ -128,7 +128,7 @@ const flatNew = Object.assign({}, flat, {
 });
 await ev(`window.__mock.setRemote(${JSON.stringify(remote)}); localStorage.setItem('ts_state_v2', JSON.stringify({tasks:[${JSON.stringify(flat)}],checkins:[],settings:{devices:{}}})); localStorage.setItem('ts_outbox_v2', JSON.stringify([{file:'tasks',type:'task_set',task:${JSON.stringify(Object.assign({}, flatNew, { updatedAt: new Date().toISOString() }))},base:${JSON.stringify(flat)},_id:'flat-new-op',at:${JSON.stringify(new Date().toISOString())}}]));`);
 await load(URL_);
-await wait(6500);
+await wait(11500);
 const resultNew = await ev(`(() => {
   const p = window.__mock.files()['tasks.json'].find((x) => x.id === 'flatten-day');
   if (!p) return { error: 'missing' };

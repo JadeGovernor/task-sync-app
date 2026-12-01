@@ -109,7 +109,7 @@ ok('5b 拖拽结果进远端', await ev(`(()=>{const n=window.__mock.files()['ta
   return n.slice().sort((x,y)=>y.seq-x.seq).filter(x=>!x.done).map(x=>x.text).join('|')==='第二条|第一条|第三条（改过）'})()`));
 ok('5c 拖拽没有误触发编辑框', await ev(`!document.querySelector('.note-edit')`));
 ok('5d 待上传队列已清空', await ev(`JSON.parse(localStorage.getItem('ts_outbox_v2')||'[]').length`)===0);
-await wait(6000);
+await wait(11000);
 ok('5e 心跳后内容没被冲掉', JSON.stringify(await ev(openTexts()))===JSON.stringify(['第二条','第一条','第三条（改过）']), await ev(openTexts()));
 
 ok('4a2 脚本资源版本号与 config 一致', await ev(`(()=>{const v=window.TS_CONFIG.version;

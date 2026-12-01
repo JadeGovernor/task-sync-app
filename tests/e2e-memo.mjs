@@ -65,7 +65,7 @@ const memoBack=await memoVal();
 ok('1b 切页回来字还在', memoBack==='买牛奶 + 交房租', memoBack);
 ok('1c 已进远端', await ev(`JSON.stringify(window.__mock.files()['tasks.json']).includes('买牛奶 + 交房租')`));
 ok('1d 待上传队列已清空', await ev(`JSON.parse(localStorage.getItem('ts_outbox_v2')||'[]').length`)===0);
-await wait(6000);
+await wait(11000);
 ok('1e 心跳后仍在（没被冲掉）', (await memoVal())==='买牛奶 + 交房租');
 
 // ===== 2) 习惯：加一条 -> 删掉 -> 反复心跳不复活 =====
@@ -83,7 +83,7 @@ await ev(`document.querySelector('#confirm-ok').click()`);
 await wait(2000);
 ok('2b 远端已不含该习惯', await ev(`!window.__mock.files()['tasks.json'].some(t=>t.id===${JSON.stringify(hId)})`));
 ok('2c 删除后队列归零', await ev(`JSON.parse(localStorage.getItem('ts_outbox_v2')||'[]').length`)===0);
-await wait(7000);
+await wait(11500);
 ok('2d 七秒后没复活', await ev(`!window.__mock.files()['tasks.json'].some(t=>t.id===${JSON.stringify(hId)})&&!JSON.parse(localStorage.getItem('ts_state_v2')).tasks.some(t=>t.id===${JSON.stringify(hId)})`));
 ok('2e 琐事仍在', await ev(`window.__mock.files()['tasks.json'].some(t=>t.memo==='买牛奶 + 交房租')`));
 
@@ -115,7 +115,7 @@ await ev(`(()=>{const stale={id:'ghost1',kind:'keep',title:'早该删掉的习�
   localStorage.setItem('ts_outbox_v2',JSON.stringify([{file:'tasks',type:'task_set',task:stale},{file:'tasks',type:'task_set',task:stale}]));return 1})()`);
 await load(URL_);await wait(1800);
 ok('3a 旧队列被清空', await ev(`JSON.parse(localStorage.getItem('ts_outbox_v2')||'[]').length`)===0);
-await wait(6500);
+await wait(11500);
 ok('3b 幽灵习惯没被回灌', await ev(`!window.__mock.files()['tasks.json'].some(t=>t.id==='ghost1')&&!JSON.parse(localStorage.getItem('ts_state_v2')).tasks.some(t=>t.id==='ghost1')`));
 
 // ===== 4) 版本与离线能力 =====

@@ -116,10 +116,10 @@ await press(s4);await wait(50);
 let l4=await lower();
 for(let i=1;i<=5;i++){await moveTo({x:s4.x,y:s4.y+(l4.y-s4.y)*i/5});await wait(30)}
 ok('4a 已经进入拖动', (await ev(`document.body.classList.contains('is-dragging')`))===true);
-/* 远端插入一条 + 等心跳（5 秒一轮）：没有护栏时这里会重建 DOM，把手上这张卡片变成孤儿 */
+/* 远端插入一条 + 等心跳（10 秒一轮）：没有护栏时这里会重建 DOM，把手上这张卡片变成孤儿 */
 await ev(`(()=>{const f=window.__mock.files()['tasks.json'];
   window.__mock.setRemote('tasks.json', f.concat([{id:'wz',kind:'work',title:'远端新来的',created:'2026-09-18',due:'2026-09-18',done:false,notes:[],updatedAt:new Date().toISOString()}]));return 1})()`);
-await wait(7000);
+await wait(11500);
 ok('4b 拖动中即使远端变了，排序板节点也没被换掉', (await ev(`document.querySelector('#work-board')===window.__boardNode`))===true);
 ok('4c 手上这张卡片还在（没有变孤儿）', (await ev(`!!document.querySelector('body > .is-sorting')`))===true);
 await release(l4);await wait(1500);

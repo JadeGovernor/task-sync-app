@@ -238,7 +238,7 @@
         this._ready = Promise.resolve(false);
         this.setStatus('idle', '请先在「设置」中连接 GitHub Token');
       }
-      this._timer = setInterval(() => this._heartbeat(), 5000);
+      this._timer = setInterval(() => this._heartbeat(), 10000);
       if (typeof window !== 'undefined') {
         window.addEventListener('online', () => {
           this.setStatus('syncing', '网络恢复，正在同步…');
@@ -335,7 +335,7 @@
       if (!this.token) return;
       if (this._flushing) return this._flushing;   // 已经有一次在跑，别重复推
       /* 一轮 flush 只处理开始那一刻队列里的操作；期间（比如拖动同时改了顺序和到期日）
-       * 新入队的操作要靠下一轮。以前只能等 5 秒后的心跳，这里补成「推完还有就接着推」。 */
+       * 新入队的操作要靠下一轮。以前只能等心跳，这里补成「推完还有就接着推」。 */
       this._flushing = (async () => {
         try {
           for (let round = 0; round < 3; round++) {

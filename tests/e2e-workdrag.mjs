@@ -148,7 +148,7 @@ ok('5c 新建后自动高亮那一行', (await ev(`!!document.querySelector('#wo
 await ev(`(()=>{const f=window.__mock.files()['tasks.json'];
   window.__mock.setRemote('tasks.json', f.filter(x=>x.id==='wd1'));return 1})()`);   // 模拟别台设备拿旧快照整份写回
 await goTab('settings');
-/* 快照是下一次心跳（每 5 秒一轮 sync）拉回远端新内容时才写的，所以要等一轮，别死磕瞬间 DOM */
+/* 快照是下一次心跳（每 10 秒一轮 sync）拉回远端新内容时才写的，所以要等一轮，别死磕瞬间 DOM */
 let hasRestore=(await ev(`!!document.querySelector('[data-restore]')`))===true;
 for(let i=0;i<24&&!hasRestore;i+=1){await wait(500);
   hasRestore=(await ev(`!!document.querySelector('[data-restore]')`))===true}

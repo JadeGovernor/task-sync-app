@@ -328,7 +328,7 @@ await goTab('memo');
 ok('4a 刷新后琐事的倒计时还在', (await rows())===3&&(await memoVal()).includes('⏰'+d10), await rowInfo());
 await goTab('idea');
 ok('4b 刷新后创意的倒计时还在', (await rows())===1&&(await rowInfo())[0].left==='明天', await rowInfo());
-await wait(4000);
+await wait(11000);
 ok('4c 心跳几轮没被冲掉', (await rows())===1);
 
 // ===== 5) 版本与离线 =====

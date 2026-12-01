@@ -150,7 +150,7 @@ const okClearGuard = /源内容A/.test(sourceAfterClear) && /源内容B/.test(so
 const now = new Date().toISOString();
 await ev(`window.__mock.setRemote(${JSON.stringify(remote)}); localStorage.setItem('ts_state_v2', JSON.stringify({tasks:[${JSON.stringify(remote[0])}],checkins:[],settings:{devices:{}}})); localStorage.setItem('ts_outbox_v2', JSON.stringify([{file:'tasks',type:'task_set',task:${JSON.stringify(Object.assign({}, stale, { updatedAt: now }))},base:${JSON.stringify(remote[0])},_id:'delete-op',at:'${now}'}]));`);
 await load(URL_);
-await wait(6500);
+await wait(11500);
 const deleted = await ev(`(() => { const p = window.__mock.files()['tasks.json'].find((x) => x.id === 'merge-day'); return p ? p.memo : ''; })()`);
 const okDelete = !deleted.includes('云端已经写好事业内容');
 console.log((ok && okConcurrent && okClearGuard && okDelete ? 'PASS' : 'FAIL') + ' 日程板块三方合并 / 并发迁移防回退 ' +

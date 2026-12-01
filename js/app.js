@@ -1008,7 +1008,7 @@
     const sections = Array.from(root.querySelectorAll('[data-day-section]'));
     if (!sections.length) {
       bodies.work = root.innerHTML;
-      return bodies;
+      return splitFlattenedDaySectionBodies(bodies);
     }
     const seen = new Set();
     const extras = [];
@@ -1034,7 +1034,7 @@
       bodies[key] = holder.innerHTML;
     });
     if (extras.length) bodies.work = (bodies.work || '') + extras.join('');
-    return bodies;
+    return splitFlattenedDaySectionBodies(bodies);
   }
   function daySectionBodiesFromText(text) {
     const lines = normalizeMemoPlain(text).split('\n');
@@ -1084,6 +1084,35 @@
     return DAY_SECTIONS.map((section) =>
       daySectionShellHtml(section.key, bodies && bodies[section.key])
     ).join('');
+  }
+  /* 旧版本把整张日程降级成纯文本后，三个板块会一起落进 work。
+   * 只要 career / life 为空，而 work 里又出现了独立的「事业」「生活」标题，
+   * 就按标题把内容拆回三个板块。正常三板块日纸不会命中这条分支。 */
+  function splitFlattenedDaySectionBodies(bodies) {
+    const source = bodies || {};
+    if (daySectionHasContent(source.career || '') || daySectionHasContent(source.life || '')) {
+      return source;
+    }
+    const blocks = memoHtmlBlocks(source.work || '');
+    let careerAt = -1;
+    let lifeAt = -1;
+    blocks.forEach((block, i) => {
+      const text = normalizeMemoPlain(block.text || '').replace(/\s+/g, ' ').trim();
+      if (text === DAY_SECTIONS[1].label) careerAt = i;
+      if (text === DAY_SECTIONS[2].label) lifeAt = i;
+    });
+    if (careerAt < 0 || lifeAt < 0 || lifeAt < careerAt) return source;
+    const split = {};
+    DAY_SECTION_KEYS.forEach((key) => { split[key] = ''; });
+    let current = 'work';
+    blocks.forEach((block) => {
+      const text = normalizeMemoPlain(block.text || '').replace(/\s+/g, ' ').trim();
+      if (text === DAY_SECTIONS[0].label) return;
+      if (text === DAY_SECTIONS[1].label) { current = 'career'; return; }
+      if (text === DAY_SECTIONS[2].label) { current = 'life'; return; }
+      split[current] += block.html;
+    });
+    return split;
   }
   const ROLLOVER_HTML_START = '<div><b data-rollover="1">';
   function collapseDuplicateRolloverBody(bodyHtml) {
@@ -1245,6 +1274,25 @@
   }
   function dayPaperRawHtmlForItem(item) {
     const text = item && typeof item.memo === 'string' ? item.memo : '';
+    const stored = memoStoredHtml(item);
+    /* 日程是唯一带「工作 / 事业 / 生活」结构的文档。
+     * 纯文本和富文本只要有一个空行对不上，不能像普通备忘录那样整份降级成纯文本：
+     * 纯文本再解析时会找不到板块标记，整页会被塞进「工作」。
+     * 这里按板块对账：文本没变的板块保留原富文本，文本变了的板块才重建。 */
+    if (stored && /data-day-section=/.test(stored)) {
+      const storedBodies = daySectionBodiesFromHtml(stored);
+      const storedHtml = dayPaperHtmlFromBodies(storedBodies);
+      if (dayBodyPlain(storedHtml) === normalizeMemoPlain(text).trim()) return storedHtml;
+      if (!String(text || '').trim()) return stored;
+      const memoBodies = daySectionBodiesFromText(text);
+      const merged = {};
+      DAY_SECTION_KEYS.forEach((key) => {
+        merged[key] = dayBodyPlain(storedBodies[key] || '') === dayBodyPlain(memoBodies[key] || '')
+          ? (storedBodies[key] || '')
+          : memoTextToHtml(memoBodies[key] || '');
+      });
+      return dayPaperHtmlFromBodies(merged);
+    }
     return memoHtmlForItem(item, text) || memoTextToHtml(text);
   }
   function decorateDayPaperSections(root) {

@@ -3,7 +3,7 @@
 早起自动播放演讲（iPhone 闹钟 + 快捷指令）见 **[SHORTCUTS.md](./SHORTCUTS.md)**。
 用 iPhone 直接指挥这台 Mac（OpenClaw + Tailscale）见 **[REMOTE-CONTROL.md](./REMOTE-CONTROL.md)**。
 
-V72：修复午夜多设备同时迁移时旧快照覆盖完整日程，并让手动补迁移先拉云端最新；创意 / 计划 / 行动三层导航 + 日历 + 七天日程 + 今日统一提醒，
+V73：修复纯文本与富文本行数轻微不一致时，日程整页被降级并并入「工作」的问题；创意 / 计划 / 行动三层导航 + 日历 + 七天日程 + 今日统一提醒，
 在 2 台 Mac + 1 台 iPhone 间通过 GitHub 私有仓库同步。早期产品定稿见
 **[PRODUCT-V2.md](./PRODUCT-V2.md)**，实际行为以本 README 为准。
 

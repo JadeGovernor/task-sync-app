@@ -120,6 +120,16 @@ await ev(`(() => {
 })()`);
 await wait(1500);
 const allowedWrite = await ev(`JSON.stringify(window.__mock.files()['tasks.json']).indexOf('联网后写入') >= 0`);
-const ok = okReady && okOffline && blockedWrite && afterRetry && allowedWrite;
-console.log((ok ? 'PASS' : 'FAIL') + ' 同步门禁 ' + JSON.stringify({ initial, offline, blockedWrite, afterRetry, allowedWrite }));
+
+/* 启动失败时应快速重试，而不是一直等 10 秒心跳。 */
+await ev(`window.__mock.setFail(true);`);
+await load(URL_);
+await wait(1200);
+const bootstrapOffline = await ev(`!document.getElementById('sync-gate').classList.contains('hidden')`);
+await ev(`window.__mock.setFail(false);`);
+await wait(4200);
+const bootstrapReady = await ev(`document.getElementById('sync-gate').classList.contains('hidden')`);
+const ok = okReady && okOffline && blockedWrite && afterRetry && allowedWrite && bootstrapOffline && bootstrapReady;
+console.log((ok ? 'PASS' : 'FAIL') + ' 同步门禁 ' +
+  JSON.stringify({ initial, offline, blockedWrite, afterRetry, allowedWrite, bootstrapOffline, bootstrapReady }));
 process.exit(ok ? 0 : 1);

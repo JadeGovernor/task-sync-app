@@ -28,6 +28,9 @@
   let syncGateDetail = '正在读取云端最新数据，完成前暂时只读。';
   let syncGateFoot = '未完成同步前，所有编辑只读。';
   let syncGateRetrying = false;
+  let bootstrapTimer = null;
+  let bootstrapAttempt = 0;
+  let bootstrapRetrying = false;
   /* 门禁不只是一层遮罩：store.writeBlocked 会同时阻止本机旧状态上传。 */
   store.writeBlocked = true;
   /* 三张备忘录（琐事 / 点子 / 娱乐）逻辑一致，落库 kind 各自独立 */
@@ -134,6 +137,37 @@
     store.writeBlocked = phase !== 'ready';
     syncGateRefreshUI();
   }
+  function cancelBootstrapRetry() {
+    if (bootstrapTimer) {
+      clearTimeout(bootstrapTimer);
+      bootstrapTimer = null;
+    }
+    bootstrapAttempt = 0;
+  }
+  function scheduleBootstrapRetry() {
+    if (syncGatePhase === 'ready' || !store.token || bootstrapTimer) return;
+    const delays = [1000, 2000, 4000, 8000];
+    const delay = delays[Math.min(bootstrapAttempt, delays.length - 1)];
+    bootstrapAttempt += 1;
+    bootstrapTimer = setTimeout(async () => {
+      bootstrapTimer = null;
+      if (syncGatePhase === 'ready' || !store.token || bootstrapRetrying) return;
+      if (document.hidden) {
+        scheduleBootstrapRetry();
+        return;
+      }
+      bootstrapRetrying = true;
+      setSyncGate('checking', '正在重试连接云端（第 ' + bootstrapAttempt + ' 次）…', '启动重试 · 只读');
+      try {
+        await store.refresh(true);
+      } catch (err) {
+        /* store 的状态回调会更新离线/错误原因。 */
+      } finally {
+        bootstrapRetrying = false;
+      }
+      if (syncGatePhase !== 'ready') scheduleBootstrapRetry();
+    }, delay);
+  }
   function syncGateOpenSettings() {
     current = 'settings';
     navMoreOpen = false;
@@ -145,6 +179,7 @@
   async function syncGateRetry() {
     if (!store.token) { syncGateOpenSettings(); return; }
     if (syncGateRetrying) return;
+    cancelBootstrapRetry();
     syncGateRetrying = true;
     setSyncGate('checking', '正在重新连接云端并读取最新数据…');
     try {
@@ -5682,12 +5717,16 @@
     lastStatus = st;
     $('#subline').textContent = statusText();
     if (st.state === 'ok' && store.verified) {
+      cancelBootstrapRetry();
       setSyncGate('ready', '已读取云端最新数据，可以开始编辑。', '已连接云端 · 数据已确认');
     } else if (st.state === 'offline') {
       setSyncGate('offline', '当前无法连接云端。为保护数据，编辑暂时只读；恢复网络后会自动重试。', '离线状态 · 只读');
+      scheduleBootstrapRetry();
     } else if (st.state === 'error') {
       setSyncGate('error', '连接失败：' + (st.text || '未知错误') + '。请检查网络或 Token。', '连接失败 · 只读');
+      scheduleBootstrapRetry();
     } else if (st.state === 'idle') {
+      cancelBootstrapRetry();
       setSyncGate('unconfigured', '还没有连接云端。请先在设置中填写 GitHub Token。', '未连接云端 · 只读');
     } else if (st.state === 'syncing' && syncGatePhase !== 'ready') {
       setSyncGate('checking', '正在连接云端并读取最新数据…', '连接中 · 只读');

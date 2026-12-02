@@ -5767,6 +5767,24 @@
       queueMonthRollover();
     });
   }
+  let dayRenderRetryTimers = [];
+  function renderAfterDayChange() {
+    const tabs = ['month', 'agenda', 'today', 'calendar', 'disc', 'loop'];
+    if (!tabs.includes(current)) return;
+    dayRenderRetryTimers.forEach((t) => clearTimeout(t));
+    dayRenderRetryTimers = [];
+    const run = () => {
+      if (!tabs.includes(current)) return;
+      render();
+    };
+    monthState.rangeEdit = null;
+    run();
+    /* flush 期间 render() 会保护编辑区并跳过重绘；跨天必须补几次，
+     * 否则日期已经变了，用户眼前还停在旧的一天。 */
+    [60, 220, 700].forEach((delay) => {
+      dayRenderRetryTimers.push(setTimeout(run, delay));
+    });
+  }
   function refreshMonthIfDayChanged() {
     if (today() === monthDayStamp) return;
     monthDayStamp = today();
@@ -5775,9 +5793,7 @@
     flushAllRichDocs();
     setSyncGate('checking', '日期已变化，正在确认云端最新数据…', '日期变化 · 只读');
     queueRolloverAfterFreshSync(false);
-    if (!['month', 'agenda', 'today', 'calendar', 'disc', 'loop'].includes(current)) return;
-    monthState.rangeEdit = null;
-    render();
+    renderAfterDayChange();
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refreshMonthIfDayChanged();
@@ -5800,10 +5816,7 @@
       flushAllRichDocs({ allowExpired: true });
       monthDayStamp = today();
       setSyncGate('checking', '已进入新一天，正在确认云端最新数据…', '跨天检查 · 只读');
-      if (['month', 'agenda', 'today', 'calendar', 'disc', 'loop'].includes(current)) {
-        monthState.rangeEdit = null;
-        render();
-      }
+      renderAfterDayChange();
       queueRolloverAfterFreshSync(false);
       scheduleMidnightRollover();
     }, Math.max(1000, next.getTime() - now.getTime()));

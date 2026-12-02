@@ -1166,6 +1166,9 @@
   function dayBodyPlain(bodyHtml) {
     return normalizeMemoPlain(dayPlainFromHtml(bodyHtml || '')).trim();
   }
+  function dayBodyHasRollover(bodyHtml) {
+    return /data-rollover="1"/.test(String(bodyHtml || ''));
+  }
   function dayBodyLineSet(bodyHtml) {
     const lines = new Set();
     dayBodyPlain(bodyHtml).split('\n').forEach((line) => {
@@ -1183,11 +1186,19 @@
    * 这里按板块做三方合并：子集永远不能覆盖超集；两边都有新增时取并集。
    * 迁移清空源日纸前，还必须确认目标日纸已经包含源日纸的全部行，
    * 否则保留源内容，交给下一次自动迁移。 */
-  function mergeDaySectionBody(baseBody, remoteBody, incomingBody, targetBody, protectClear) {
+  function mergeDaySectionBody(baseBody, remoteBody, incomingBody, targetBody, protectClear, protectRollover) {
     const baseText = dayBodyPlain(baseBody);
     const remoteText = dayBodyPlain(remoteBody);
     const incomingText = dayBodyPlain(incomingBody);
     if (incomingText === baseText) return remoteBody;
+    /* 目标日已经包含「昨天剩下内容」时，旧页面拿一个缩小版本来保存，
+     * 只能补新增行，不能把云端已有的迁移块删掉。 */
+    if (protectRollover && dayBodyHasRollover(remoteBody) && !dayBodyHasRollover(incomingBody)) {
+      const incomingOnly = unrepresentedRolloverHtml(incomingBody, remoteText);
+      return incomingOnly
+        ? remoteBody + '<div><br></div><div><br></div>' + incomingOnly
+        : remoteBody;
+    }
     if (!incomingText) {
       if (!remoteText) return '';
       if (protectClear) {
@@ -1248,6 +1259,10 @@
     const targetBodies = targetRemote
       ? daySectionBodiesFromHtml(dayPaperNormalizeHtml(dayPaperRawHtmlForItem(targetRemote)))
       : {};
+    const protectRollover = !targetDate && (
+      (Array.isArray(remote.rolledFrom) && remote.rolledFrom.length > 0) ||
+      DAY_SECTION_KEYS.some((key) => dayBodyHasRollover(remoteBodies[key]))
+    );
     const merged = {};
     DAY_SECTIONS.forEach((section) => {
       const key = section.key;
@@ -1255,7 +1270,7 @@
       const baseBody = baseBodies[key] || '';
       const incomingBody = incomingBodies[key] || '';
       merged[key] = mergeDaySectionBody(
-        baseBody, remoteBody, incomingBody, targetBodies[key] || '', !!targetDate
+        baseBody, remoteBody, incomingBody, targetBodies[key] || '', !!targetDate, protectRollover
       );
     });
     const html = dayPaperHtmlFromBodies(merged);

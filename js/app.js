@@ -24,6 +24,12 @@
   let noteDragZone = null;
   let noteDragIndex = -1;
   let lastStatus = { text: '连接中…' };
+  let syncGatePhase = 'checking';
+  let syncGateDetail = '正在读取云端最新数据，完成前暂时只读。';
+  let syncGateFoot = '未完成同步前，所有编辑只读。';
+  let syncGateRetrying = false;
+  /* 门禁不只是一层遮罩：store.writeBlocked 会同时阻止本机旧状态上传。 */
+  store.writeBlocked = true;
   /* 三张备忘录（琐事 / 点子 / 娱乐）逻辑一致，落库 kind 各自独立 */
   const MEMOS = {
     memo: {
@@ -81,6 +87,74 @@
       return '已同步 · ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
     }
     return st.text || '';
+  }
+
+  function syncGateRefreshUI() {
+    const el = $('#sync-gate');
+    if (!el) return;
+    const title = $('#sync-gate-title');
+    const detail = $('#sync-gate-detail');
+    const foot = $('#sync-gate-foot');
+    const icon = $('#sync-gate-icon');
+    const retry = $('#sync-gate-retry');
+    const settings = $('#sync-gate-settings');
+    const version = $('#sync-gate-version');
+    el.classList.remove('is-offline', 'is-error');
+    if (syncGatePhase === 'offline') el.classList.add('is-offline');
+    if (syncGatePhase === 'error') el.classList.add('is-error');
+    /* 设置页必须始终可达；其它页面在未验证时都被门禁挡住。 */
+    el.classList.toggle('hidden', syncGatePhase === 'ready' || current === 'settings');
+    if (version) version.textContent = APP_VERSION || '';
+    if (title) {
+      title.textContent = syncGatePhase === 'ready' ? '已连接云端'
+        : syncGatePhase === 'offline' ? '当前离线'
+        : syncGatePhase === 'error' ? '连接云端失败'
+        : syncGatePhase === 'unconfigured' ? '还没有连接云端'
+        : '正在连接云端';
+    }
+    if (detail) detail.textContent = syncGateDetail;
+    if (foot) foot.textContent = syncGateFoot;
+    if (icon) icon.textContent = syncGatePhase === 'ready' ? '✓'
+      : syncGatePhase === 'offline' ? '!'
+      : syncGatePhase === 'error' ? '!'
+      : syncGatePhase === 'unconfigured' ? '⋯' : '…';
+    if (retry) {
+      retry.textContent = syncGateRetrying ? '连接中…' : (syncGatePhase === 'ready' ? '已连接' : '重试连接');
+      retry.disabled = syncGatePhase === 'ready' || syncGateRetrying;
+      retry.classList.toggle('hidden', syncGatePhase === 'unconfigured');
+    }
+    if (settings) {
+      settings.classList.toggle('hidden', syncGatePhase === 'ready');
+    }
+  }
+  function setSyncGate(phase, detail, foot) {
+    syncGatePhase = phase;
+    syncGateDetail = detail || '';
+    if (foot) syncGateFoot = foot;
+    store.writeBlocked = phase !== 'ready';
+    syncGateRefreshUI();
+  }
+  function syncGateOpenSettings() {
+    current = 'settings';
+    navMoreOpen = false;
+    navGroupOpen = '';
+    reportNaming = false;
+    render();
+    syncGateRefreshUI();
+  }
+  async function syncGateRetry() {
+    if (!store.token) { syncGateOpenSettings(); return; }
+    if (syncGateRetrying) return;
+    syncGateRetrying = true;
+    setSyncGate('checking', '正在重新连接云端并读取最新数据…');
+    try {
+      await store.refresh(false);
+    } catch (err) {
+      /* store 的状态回调会把具体错误显示在门禁里。 */
+    } finally {
+      syncGateRetrying = false;
+      syncGateRefreshUI();
+    }
   }
 
   const items = () => store.files.tasks.value || [];
@@ -4392,6 +4466,7 @@
     else if (current === 'eff') view.innerHTML = renderEff();
     else view.innerHTML = renderSettings();
     bindDynamicEvents();
+    syncGateRefreshUI();
   }
 
   /* ---------- 弹窗：新建/编辑 ---------- */
@@ -5595,6 +5670,8 @@
     await store.refresh(false).catch(() => {});
     toast('已同步');
   });
+  $('#sync-gate-retry').addEventListener('click', syncGateRetry);
+  $('#sync-gate-settings').addEventListener('click', syncGateOpenSettings);
   $('#task-form').addEventListener('change', (e) => {
     if (e.target && e.target.id === 'f-kind') applyKindFields(e.target.value);
   });
@@ -5604,6 +5681,17 @@
   store.onStatus = (st) => {
     lastStatus = st;
     $('#subline').textContent = statusText();
+    if (st.state === 'ok' && store.verified) {
+      setSyncGate('ready', '已读取云端最新数据，可以开始编辑。', '已连接云端 · 数据已确认');
+    } else if (st.state === 'offline') {
+      setSyncGate('offline', '当前无法连接云端。为保护数据，编辑暂时只读；恢复网络后会自动重试。', '离线状态 · 只读');
+    } else if (st.state === 'error') {
+      setSyncGate('error', '连接失败：' + (st.text || '未知错误') + '。请检查网络或 Token。', '连接失败 · 只读');
+    } else if (st.state === 'idle') {
+      setSyncGate('unconfigured', '还没有连接云端。请先在设置中填写 GitHub Token。', '未连接云端 · 只读');
+    } else if (st.state === 'syncing' && syncGatePhase !== 'ready') {
+      setSyncGate('checking', '正在连接云端并读取最新数据…', '连接中 · 只读');
+    }
     if (st.state === 'ok' && rolloverRetryPending && store.lastSyncedAt &&
         Date.now() - store.lastSyncedAt < 15000) {
       rolloverRetryPending = false;
@@ -5646,6 +5734,7 @@
     flushMemo();
     flushMonth();
     flushAllRichDocs();
+    setSyncGate('checking', '日期已变化，正在确认云端最新数据…', '日期变化 · 只读');
     queueRolloverAfterFreshSync(false);
     if (!['month', 'agenda', 'today', 'calendar', 'disc', 'loop'].includes(current)) return;
     monthState.rangeEdit = null;
@@ -5671,6 +5760,7 @@
       /* 这是旧日期最后一次允许保存的时间点：先封存最后一版，再切到新一天。 */
       flushAllRichDocs({ allowExpired: true });
       monthDayStamp = today();
+      setSyncGate('checking', '已进入新一天，正在确认云端最新数据…', '跨天检查 · 只读');
       if (['month', 'agenda', 'today', 'calendar', 'disc', 'loop'].includes(current)) {
         monthState.rangeEdit = null;
         render();
@@ -5718,6 +5808,7 @@
   bindFmtBubble();
   bindFlowEditor();
   store.mergeTask = mergeDayPaperTask;
+  setSyncGate('checking', '正在读取云端最新数据，完成前暂时只读。', '连接中 · 只读');
   render();
   store.init();
   queueRolloverAfterFreshSync(true);

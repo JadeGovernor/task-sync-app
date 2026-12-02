@@ -45,6 +45,8 @@
       this._flushing = null;   // 同一时刻只允许一次 flush，避免同一个操作被推两遍
       this._ready = Promise.resolve(false);
       this._syncedAt = 0;
+      this.verified = false;   // 只有成功拿到云端快照后，才允许编辑/写入
+      this.writeBlocked = false; // 由门禁控制；阻止未验证的本机状态先上传
     }
 
     _touch(file) { this._revs[file] = (this._revs[file] || 0) + 1; }
@@ -60,6 +62,7 @@
     set token(t) {
       if (t) localStorage.setItem(K_TOKEN, t);
       else localStorage.removeItem(K_TOKEN);
+      this.verified = false;
     }
     get deviceId() {
       let id = localStorage.getItem(K_DEVICE);
@@ -256,7 +259,11 @@
 
     async _heartbeat() {
       if (!this.token) return;
-      if (this._outbox().length) await this.flush();
+      if (this.writeBlocked) {
+        if (typeof document === 'undefined' || !document.hidden) {
+          await this.refresh(false).catch(() => {});
+        }
+      } else if (this._outbox().length) await this.flush();
       else if (typeof document === 'undefined' || !document.hidden) await this.refresh(false).catch(() => {});
     }
 
@@ -286,9 +293,11 @@
         }));
         this._persistState();
         this._syncedAt = Date.now();
+        this.verified = true;
         this.setStatus('ok', '已同步', new Date());
         if (changed && this.onChange) this.onChange();
       } catch (err) {
+        this.verified = false;
         if (this._isOffline(err)) {
           this.setStatus('offline', '离线模式：改动已存本地，联网后自动同步');
         } else {
@@ -332,7 +341,7 @@
     }
 
     async flush() {
-      if (!this.token) return;
+      if (!this.token || this.writeBlocked) return;
       if (this._flushing) return this._flushing;   // 已经有一次在跑，别重复推
       /* 一轮 flush 只处理开始那一刻队列里的操作；期间（比如拖动同时改了顺序和到期日）
        * 新入队的操作要靠下一轮。以前只能等心跳，这里补成「推完还有就接着推」。 */
@@ -401,6 +410,7 @@
 
     /* 本地立刻应用一条操作并进入同步队列 */
     _mutate(op) {
+      if (this.writeBlocked) return false;
       const rec = this.files[op.file];
       const r = this._applyOp(op.file, rec.value, op);
       if (!r.changed) return false;
@@ -450,6 +460,7 @@
     clearLocal() {
       localStorage.removeItem(K_STATE);
       localStorage.removeItem(K_OUTBOX);
+      this.verified = false;
       ['tasks', 'checkins', 'settings'].forEach((f) => {
         this.files[f].value = Core.fileDefault(f);
         this.files[f].sha = null;

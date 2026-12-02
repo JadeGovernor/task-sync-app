@@ -160,6 +160,42 @@ input:focus, select:focus { outline: 2px solid rgba(99,102,241,.35); border-colo
   color: #7dd3fc; cursor: pointer; flex: none; text-decoration: underline;
 }
 
+/* 同步门禁：未拿到云端最新快照前不允许编辑 */
+.sync-gate {
+  position: fixed; inset: 0; z-index: 120;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(15,23,42,.72);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.sync-gate-card {
+  width: min(420px, 100%);
+  padding: 22px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(2,6,23,.38);
+  text-align: center;
+}
+.sync-gate-brand {
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  text-align: left; color: var(--ink);
+}
+.sync-gate-brand strong { display: block; font-size: 14px; }
+.sync-gate-brand small { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
+.sync-gate-icon {
+  width: 44px; height: 44px; margin: 18px auto 10px;
+  display: grid; place-items: center;
+  border-radius: 14px; background: #eef2ff; color: var(--primary);
+  font-size: 20px; font-weight: 800;
+}
+.sync-gate h2 { margin: 0 0 8px; font-size: 19px; }
+.sync-gate p { margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 330px; }
+.sync-gate-actions { display: flex; justify-content: center; gap: 8px; margin-top: 18px; }
+.sync-gate-foot { margin: 14px auto 0 !important; font-size: 11px !important; color: #94a3b8 !important; }
+.sync-gate.is-offline .sync-gate-icon,
+.sync-gate.is-error .sync-gate-icon { background: #fff7ed; color: var(--amber); }
+.sync-gate.is-ready { display: none; }
+
 @media (min-width: 760px) {
   .view { padding-top: 22px; }
   .card { padding: 18px; }

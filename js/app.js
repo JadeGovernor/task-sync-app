@@ -1519,6 +1519,13 @@
     st.dirty = false;
     const prevText = item && typeof item.memo === 'string' ? item.memo : '';
     const prevHtml = item && typeof item.memoHtml === 'string' ? item.memoHtml : '';
+    /* 空白未来日程不能反复创建/更新；只有已经有内容的纸被清空时才需要落盘。 */
+    if (!dayPaperHasVisibleContent(html) &&
+        (!item || !dayPaperHasVisibleContent(dayPaperRawHtmlForItem(item)))) {
+      st.draft = null;
+      st.html = null;
+      return;
+    }
     if (text === prevText && html === prevHtml) {
       st.draft = null;
       st.html = null;

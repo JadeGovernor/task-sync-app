@@ -1484,6 +1484,20 @@
     if (isNaN(d.getTime())) return '自动保存';
     return '已保存 · ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
   }
+  function markDayPapersClean() {
+    calendarNearDates(7).forEach((date) => {
+      const st = richDocState(dayPaperKey(date));
+      const editors = DAY_SECTIONS.some((section) => {
+        const ed = dayPaperSectionEditor(date, section.key);
+        return !!(ed && ed.isConnected);
+      });
+      st.cleanHtml = editors
+        ? dayPaperEditorHtml(date)
+        : (st.html != null ? st.html : dayPaperHtmlNow(date));
+      st.dirty = false;
+      st.draft = null;
+    });
+  }
   function flushDayPaper(date, opts) {
     const key = dayPaperKey(date);
     const st = richDocState(key);
@@ -1516,17 +1530,24 @@
     if (rawHtml == null) return;
     const html = dayPaperNormalizeHtml(rawHtml);
     const text = dayPlainFromHtml(html);
+    if (!st.dirty && st.draft == null && st.cleanHtml != null && html === st.cleanHtml) {
+      st.draft = null;
+      st.html = null;
+      return;
+    }
     st.dirty = false;
     const prevText = item && typeof item.memo === 'string' ? item.memo : '';
     const prevHtml = item && typeof item.memoHtml === 'string' ? item.memoHtml : '';
     /* 空白未来日程不能反复创建/更新；只有已经有内容的纸被清空时才需要落盘。 */
     if (!dayPaperHasVisibleContent(html) &&
         (!item || !dayPaperHasVisibleContent(dayPaperRawHtmlForItem(item)))) {
+      st.cleanHtml = html;
       st.draft = null;
       st.html = null;
       return;
     }
     if (text === prevText && html === prevHtml) {
+      st.cleanHtml = html;
       st.draft = null;
       st.html = null;
       return;
@@ -1543,6 +1564,7 @@
         memoHtml: html || memoTextToHtml(text),
         updatedAt: new Date().toISOString()
       }));
+      st.cleanHtml = html;
     } finally {
       st.flushing = false;
     }
@@ -4539,6 +4561,7 @@
     else if (current === 'eff') view.innerHTML = renderEff();
     else view.innerHTML = renderSettings();
     bindDynamicEvents();
+    if (current === 'agenda') markDayPapersClean();
     syncGateRefreshUI();
   }
 

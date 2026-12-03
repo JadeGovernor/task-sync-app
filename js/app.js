@@ -4422,14 +4422,15 @@
     return NAV_GROUPS.map((g) => navGroupHTML(g, badges)).join('') +
       tabBtn('today', '今日', navBadge('today', badges), ' nav-today') + more;
   }
-  function render() {
+  function render(opts) {
+    const skipFlush = !!(opts && opts.skipFlush);
     if (sortActive > 0) { pendingRender = true; return; }   // 拖动中重建 DOM 会把手上那张卡片变成孤儿
     if (flowSession) { pendingRender = true; return; }       // 流程图弹窗打开时保住白纸节点与光标
     pendingRender = false;
     if (monthState.flushing) return;              // 排期正在落盘，别把输入框重建掉
     if (anyMemoFlushing()) return;               // 备忘录正在落盘，别把输入框重建掉
     if (anyRichDocFlushing()) return;            // 计划底稿 / 周报正在落盘，保住光标
-    if (MEMOS[current]) {
+    if (!skipFlush && MEMOS[current]) {
       const st = memoState[current];
       const ed = document.getElementById('memo-text');
       if (ed && document.activeElement === ed) {
@@ -4443,7 +4444,7 @@
         flushMemo(current);
       }
     }
-    if (current === 'month') {
+    if (!skipFlush && current === 'month') {
       const ae = document.activeElement;
       if (ae && ae.classList && ae.classList.contains('ms-text')) {
         flushMonth();                            // 先把正在敲的字存下来
@@ -4463,7 +4464,7 @@
       }
       if (monthState.dirty) flushMonth();
     }
-    if (current === 'agenda') {
+    if (!skipFlush && current === 'agenda') {
       const ae = document.activeElement;
       const host = ae && ae.closest ? ae.closest('.day-paper-editor[data-day-date]') : null;
       if (host && host.dataset.dayDate) {
@@ -5775,7 +5776,7 @@
     dayRenderRetryTimers = [];
     const run = () => {
       if (!tabs.includes(current)) return;
-      render();
+      render({ skipFlush: true });
     };
     monthState.rangeEdit = null;
     run();

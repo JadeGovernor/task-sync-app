@@ -1356,6 +1356,9 @@
         : incoming;
     }
     if (incoming.kind !== 'daypaper') return null;
+    /* 用户真实编辑走整份最新状态覆盖：删除必须生效，不再做行级自动合并。
+     * 后台迁移保存不带 userEdited，仍走下面的特殊保护流程。 */
+    if (op.userEdited) return incoming;
     const remote = (remoteValue || []).find((x) => x && x.id === incoming.id);
     if (!remote || remote.kind !== 'daypaper') return incoming;
     const remoteBodies = daySectionBodiesFromHtml(dayPaperNormalizeHtml(dayPaperRawHtmlForItem(remote)));
@@ -1530,6 +1533,8 @@
     if (rawHtml == null) return;
     const html = dayPaperNormalizeHtml(rawHtml);
     const text = dayPlainFromHtml(html);
+    const userEdited = st.dirty || st.draft != null ||
+      (st.cleanHtml != null && html !== st.cleanHtml);
     if (!st.dirty && st.draft == null && st.cleanHtml != null && html === st.cleanHtml) {
       st.draft = null;
       st.html = null;
@@ -1563,7 +1568,7 @@
         memo: text,
         memoHtml: html || memoTextToHtml(text),
         updatedAt: new Date().toISOString()
-      }));
+      }), { userEdited });
       st.cleanHtml = html;
     } finally {
       st.flushing = false;

@@ -428,10 +428,13 @@
       return true;
     }
 
-    saveTask(task) {
+    saveTask(task, opts) {
       const prev = (this.files.tasks.value || []).find((x) => x && x.id === task.id);
       task.updatedAt = new Date().toISOString();
-      const op = { file: 'tasks', type: 'task_set', task };
+      const op = {
+        file: 'tasks', type: 'task_set', task,
+        userEdited: !!(opts && opts.userEdited)
+      };
       op.base = prev ? JSON.parse(JSON.stringify(prev)) : null;
       return this._mutate(op);
     }

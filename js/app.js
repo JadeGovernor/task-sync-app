@@ -1502,6 +1502,11 @@
       const ed = dayPaperSectionEditor(date, section.key);
       return !!(ed && ed.isConnected);
     });
+    const composing = DAY_SECTIONS.some((section) => {
+      const ed = dayPaperSectionEditor(date, section.key);
+      return !!(ed && ed.dataset && ed.dataset.composing === '1');
+    });
+    if (composing) return;
     /* 不能只看 dirty 标记：Safari / 中文输入法偶尔会漏发 input 事件。
      * 只要编辑区还挂在页面上，切页、失焦、关页面前都必须直接读取 DOM 再比对保存。 */
     if (!hasSectionEditors && !st.dirty && st.draft == null) return;
@@ -1544,7 +1549,7 @@
     const state = document.getElementById('daypaper-state-' + date);
     if (state) state.textContent = richDocState(dayPaperKey(date)).dirty ? '保存中…' : dayPaperStamp(date);
   }
-  function dayPaperOnInput(date, ed) {
+  function dayPaperOnInput(date, ed, ev) {
     const st = richDocState(dayPaperKey(date));
     const html = dayPaperEditorHtml(date);
     st.dirty = true;
@@ -1552,6 +1557,10 @@
     st.html = html;
     if (ed) ed.classList.toggle('is-empty', !daySectionHasContent(ed.innerHTML));
     dayPaperMeta(date);
+    if ((ev && ev.isComposing) || (ed && ed.dataset && ed.dataset.composing === '1')) {
+      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      return;
+    }
     if (st.timer) clearTimeout(st.timer);
     st.timer = setTimeout(() => {
       st.timer = null;
@@ -1993,6 +2002,7 @@
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
     if (!st.dirty && st.draft == null) return;
     const ed = document.getElementById(spec.editorId);
+    if (ed && ed.dataset && ed.dataset.composing === '1') return;
     const text = ed ? memoEditorPlain(ed) : st.draft;
     if (text == null) return;
     const html = ed ? memoEditorHtml(ed) : (st.html != null ? st.html : memoTextToHtml(text));
@@ -2054,7 +2064,7 @@
     const state = document.getElementById(spec.stateId);
     if (state) state.textContent = st.dirty ? '保存中…' : richDocStamp(key);
   }
-  function richDocOnInput(key) {
+  function richDocOnInput(key, ev) {
     const spec = richDocSpec(key);
     const ed = spec && document.getElementById(spec.editorId);
     if (!ed) return;
@@ -2064,6 +2074,10 @@
     st.html = memoEditorHtml(ed);
     ed.classList.toggle('is-empty', !st.draft.trim() && !ed.querySelector('table,hr'));
     richDocMeta(key);
+    if ((ev && ev.isComposing) || (ed.dataset && ed.dataset.composing === '1')) {
+      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      return;
+    }
     if (st.timer) clearTimeout(st.timer);
     st.timer = setTimeout(() => {
       st.timer = null;
@@ -2937,6 +2951,17 @@
     richUndoCheckpoint(ed);
     insertRootBlock(ed, block, spacer);
     ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function bindCompositionGuard(ed, onDone) {
+    if (!ed || ed.dataset.compositionGuard === '1') return;
+    ed.dataset.compositionGuard = '1';
+    ed.addEventListener('compositionstart', () => {
+      ed.dataset.composing = '1';
+    });
+    ed.addEventListener('compositionend', () => {
+      delete ed.dataset.composing;
+      if (onDone) onDone();
+    });
   }
   function bindRichPaste(ed) {
     if (!ed) return;
@@ -3969,6 +3994,7 @@
     if (!st.dirty && st.draft == null) return;
     // 只有当前正显示这张备忘录时编辑区才是它的，否则一律用草稿兜底
     const ed = current === t ? document.getElementById('memo-text') : null;
+    if (ed && ed.dataset && ed.dataset.composing === '1') return;
     const text = ed ? memoEditorPlain(ed) : st.draft;
     if (text == null) return;
     const html = ed ? memoEditorHtml(ed) : (st.html != null ? st.html : memoTextToHtml(text));
@@ -3987,7 +4013,7 @@
       st.flushing = false;
     }
   }
-  function memoOnInput(tab) {
+  function memoOnInput(tab, ev) {
     const st = memoState[tab];
     st.dirty = true;
     const ed = document.getElementById('memo-text');
@@ -4000,6 +4026,10 @@
     const state = document.getElementById('memo-state');
     if (ed && cnt) cnt.textContent = (st.draft || '').length + ' 字';
     if (state) state.textContent = '保存中…';
+    if ((ev && ev.isComposing) || (ed && ed.dataset && ed.dataset.composing === '1')) {
+      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      return;
+    }
     if (st.timer) clearTimeout(st.timer);
     st.timer = setTimeout(() => {
       st.timer = null;
@@ -5177,7 +5207,8 @@
     const mt = $('#memo-text');
     if (mt && MEMOS[current]) {
       const tab = current;
-      mt.addEventListener('input', () => memoOnInput(tab));
+      mt.addEventListener('input', (e) => memoOnInput(tab, e));
+      bindCompositionGuard(mt, () => memoOnInput(tab));
       mt.addEventListener('blur', () => {
         flushMemo(tab);
         refreshTimerBoard(tab);
@@ -5204,7 +5235,8 @@
         const ed = spec && document.getElementById(spec.editorId);
         if (!ed) return;
         const toolbarEl = document.getElementById(spec.toolbarId);
-        ed.addEventListener('input', () => richDocOnInput(key));
+        ed.addEventListener('input', (e) => richDocOnInput(key, e));
+        bindCompositionGuard(ed, () => richDocOnInput(key));
         ed.addEventListener('blur', () => {
           flushRichDoc(key);
           richDocMeta(key);
@@ -5243,7 +5275,8 @@
           const activate = () => { DAY_PAPER_ACTIVE[date] = ed; };
           ed.addEventListener('focus', activate);
           ed.addEventListener('pointerdown', activate);
-          ed.addEventListener('input', () => dayPaperOnInput(date, ed));
+          ed.addEventListener('input', (e) => dayPaperOnInput(date, ed, e));
+          bindCompositionGuard(ed, () => dayPaperOnInput(date, ed));
           ed.addEventListener('blur', () => {
             flushDayPaper(date);
             dayPaperMeta(date);
